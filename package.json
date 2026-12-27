@@ -1,0 +1,23 @@
+{
+  "name": "private-x402-agent-pay",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Private HTTP 402 agent payments to one-time ERC-5564 stealth addresses, with optional hash-based POI receipts and EIP-7702 provider sweeps.",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json --noEmit",
+    "test": "tsx --test sdk/test/*.test.ts",
+    "demo": "tsx sdk/src/demo-e2e.ts",
+    "test:contracts": "forge test -vv"
+  },
+  "dependencies": {
+    "@noble/curves": "1.9.8",
+    "@noble/hashes": "1.8.2"
+  },
+  "devDependencies": {
+    "@types/node": "^22",
+    "tsx": "^4.23.16",
+    "typescript": "^5.9.3"
+  }
+}
