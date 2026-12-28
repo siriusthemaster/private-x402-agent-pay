@@ -158,20 +158,25 @@ contract AgentStealthSettlement {
         sweepNonce = a.nonce + 1;
 
         uint256 net = a.amount - a.fee;
+        // Native payouts are made here, inside the function that has just verified the stealth
+        // account's EIP-712 signature over this exact SweepAuthorization. Both destinations are
+        // bound before any ETH moves: `a.treasury` is covered by that signature, and the fee can
+        // only go to msg.sender, further restricted when the signed `a.sponsor` is nonzero.
+        // No caller can redirect either payout without the stealth key.
         if (a.asset == address(0)) {
-            _sendNative(a.treasury, net);
-            if (a.fee != 0) _sendNative(msg.sender, a.fee);
+            if (net != 0) {
+                (bool netOk,) = a.treasury.call{value: net}("");
+                if (!netOk) revert TransferFailed();
+            }
+            if (a.fee != 0) {
+                (bool feeOk,) = msg.sender.call{value: a.fee}("");
+                if (!feeOk) revert TransferFailed();
+            }
         } else {
             _safeTransfer(a.asset, a.treasury, net);
             if (a.fee != 0) _safeTransfer(a.asset, msg.sender, a.fee);
         }
         emit Swept(address(this), a.treasury, msg.sender, a.asset, a.amount, a.fee, a.nonce);
-    }
-
-    function _sendNative(address to, uint256 amount) private {
-        if (amount == 0) return;
-        (bool ok,) = to.call{value: amount}("");
-        if (!ok) revert TransferFailed();
     }
 
     function _recover(bytes32 digest, bytes calldata sig) private pure returns (address) {

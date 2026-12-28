@@ -99,8 +99,8 @@ cost of a type-4 transaction.
 | --- | ---: |
 | `payNative` (transfer + announcement) | 90,202 |
 | `payERC20` (transferFrom to cold stealth balance + announcement) | 85,928 |
-| `sweep7702` native ETH to treasury + sponsor fee | 107,142 |
-| `sweep7702` ERC-20 to treasury + sponsor fee | 121,971 |
+| `sweep7702` native ETH to treasury + sponsor fee | 107,052 |
+| `sweep7702` ERC-20 to treasury + sponsor fee | 121,977 |
 
 Local latency, Node.js v24, loopback HTTP, in-process settlement model:
 
@@ -109,7 +109,7 @@ Local latency, Node.js v24, loopback HTTP, in-process settlement model:
 | First demo call, 402 -> derive -> settle -> proof -> 200 (includes warm-up) | about 31 to 35 ms |
 | Later demo calls, same flow | about 14 to 17 ms |
 | Full TypeScript suite, 14 tests | about 0.43 to 0.49 s |
-| Full Foundry suite, 19 tests | about 0.03 s |
+| Full Foundry suite, 23 tests | about 0.03 s |
 
 Demo output: 4 calls from one agent, 4 distinct stealth addresses, none equal to the agent
 treasury, all 4 recognized by the provider viewing key, replay of the last proof answered with 402.
@@ -128,11 +128,13 @@ The zero-outbound-call test installs spies on `fetch`, `XMLHttpRequest`, `WebSoc
 `navigator.sendBeacon`, derives 8 stealth addresses for a challenge, and asserts that none of
 them was called or written.
 
-Foundry (`forge test -vv`, 19 tests): atomic native and ERC-20 payment with announcement, failed
+Foundry (`forge test -vv`, 23 tests): atomic native and ERC-20 payment with announcement, failed
 transfer emits no announcement, input validation, gasless ERC-20 and native sweeps, replay revert,
 fee cap revert, sponsor cannot raise the fee, wrong signer, foreign sponsor, expired authorization,
-undelegated implementation rejects sweeps, sweep bound to another stealth account, one fuzz test
-(512 runs) on fee cap and balance conservation, and 4 gas measurements.
+undelegated implementation rejects sweeps, sweep bound to another stealth account, two fuzz tests
+(512 runs each) on fee cap and balance conservation for ERC-20 and native sweeps, redirected
+native treasury revert, unsigned sponsor revert on a native sweep, atomic revert when the treasury
+rejects ETH, and 4 gas measurements.
 
 ## What proofs and tests do not cover
 
@@ -161,3 +163,15 @@ undelegated implementation rejects sweeps, sweep bound to another stealth accoun
   transfer or rebasing assets are not supported by the sweep accounting.
 - **Formal verification.** No Halmos, Echidna or invariant campaign was run. The contract has unit,
   negative and fuzz tests only, and it has not been audited.
+
+## Static analysis
+
+Slither 0.11.6 runs in CI with `--fail-high`. Native sweep payouts are executed inside `sweep7702`,
+after the stealth account's EIP-712 signature over the full `SweepAuthorization` is verified, so the
+treasury is bound by that signature and the fee can only be paid to the submitter (restricted further
+by the signed `sponsor`). Regression tests cover a redirected treasury, an unsigned sponsor, a treasury
+that rejects ETH, and a 512-run fuzz of native payout conservation.
+
+## License
+
+MIT. See [LICENSE](LICENSE).

@@ -34,3 +34,10 @@ contract MockERC20 {
         return true;
     }
 }
+
+/// @dev Treasury that refuses native ETH, used to test atomic revert of a native sweep.
+contract RejectEther {
+    receive() external payable {
+        revert("no ether");
+    }
+}

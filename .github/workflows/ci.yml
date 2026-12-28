@@ -34,3 +34,19 @@ jobs:
           SEED="0x$(echo "$GITHUB_SHA" | cut -c1-16)"
           echo "Using commit-SHA fuzz seed: $SEED"
           forge test --fuzz-seed "$SEED" -vv
+
+  slither:
+    name: Slither static analysis
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: foundry-rs/foundry-toolchain@v1
+      - name: Install forge-std 1.17.0
+        run: forge install foundry-rs/forge-std@v1.17.0 --no-git
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install Slither
+        run: pip install --no-cache-dir slither-analyzer==0.11.6
+      - name: Run Slither (--fail-high)
+        run: slither . --filter-paths "lib/|test/" --fail-high

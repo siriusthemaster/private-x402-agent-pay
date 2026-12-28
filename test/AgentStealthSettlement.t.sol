@@ -3,7 +3,7 @@ pragma solidity 0.8.28;
 
 import {Test} from "forge-std/Test.sol";
 import {AgentStealthSettlement} from "../contracts/AgentStealthSettlement.sol";
-import {MockERC20} from "./MockERC20.sol";
+import {MockERC20, RejectEther} from "./MockERC20.sol";
 
 contract AgentStealthSettlementTest is Test {
     AgentStealthSettlement internal settlement;
@@ -251,6 +251,73 @@ contract AgentStealthSettlementTest is Test {
             assertEq(usd.balanceOf(treasury), uint256(amount) - fee);
             assertEq(usd.balanceOf(sponsor), fee);
             assertEq(usd.balanceOf(stealth), 0);
+        }
+    }
+
+    // ------------------------------------------------------------ native payout binding
+
+    function test_NativeSweepRedirectedTreasuryReverts() public {
+        vm.prank(agent);
+        settlement.payNative{value: 2 ether}(stealth, announcementPubKey, metadata, requestId);
+        _delegate();
+        AgentStealthSettlement.SweepAuthorization memory a = _auth(address(0), 2 ether, 0.001 ether, 0.01 ether, 0);
+        bytes memory sig = _sign(stealthPk, a);
+        a.treasury = stranger;
+        vm.prank(sponsor);
+        vm.expectRevert(AgentStealthSettlement.BadSignature.selector);
+        AgentStealthSettlement(payable(stealth)).sweep7702(a, sig);
+        assertEq(stranger.balance, 0);
+        assertEq(stealth.balance, 2 ether);
+        assertEq(AgentStealthSettlement(payable(stealth)).sweepNonce(), 0);
+    }
+
+    function test_NativeSweepByUnsignedSponsorReverts() public {
+        vm.prank(agent);
+        settlement.payNative{value: 2 ether}(stealth, announcementPubKey, metadata, requestId);
+        _delegate();
+        AgentStealthSettlement.SweepAuthorization memory a = _auth(address(0), 2 ether, 0.001 ether, 0.01 ether, 0);
+        bytes memory sig = _sign(stealthPk, a);
+        vm.prank(stranger);
+        vm.expectRevert(AgentStealthSettlement.BadSponsor.selector);
+        AgentStealthSettlement(payable(stealth)).sweep7702(a, sig);
+        assertEq(stranger.balance, 0);
+        assertEq(stealth.balance, 2 ether);
+    }
+
+    function test_NativeSweepRejectingTreasuryRevertsAtomically() public {
+        RejectEther rejecter = new RejectEther();
+        vm.prank(agent);
+        settlement.payNative{value: 2 ether}(stealth, announcementPubKey, metadata, requestId);
+        _delegate();
+        AgentStealthSettlement.SweepAuthorization memory a = _auth(address(0), 2 ether, 0.001 ether, 0.01 ether, 0);
+        a.treasury = address(rejecter);
+        bytes memory sig = _sign(stealthPk, a);
+        vm.prank(sponsor);
+        vm.expectRevert(AgentStealthSettlement.TransferFailed.selector);
+        AgentStealthSettlement(payable(stealth)).sweep7702(a, sig);
+        assertEq(stealth.balance, 2 ether);
+        assertEq(AgentStealthSettlement(payable(stealth)).sweepNonce(), 0);
+    }
+
+    function testFuzz_NativeSweepPaysOnlySignedTreasuryAndSponsor(uint96 amount, uint96 fee, uint96 maxFee) public {
+        amount = uint96(bound(amount, 1, 50 ether));
+        fee = uint96(bound(fee, 0, amount));
+        vm.prank(agent);
+        settlement.payNative{value: amount}(stealth, announcementPubKey, metadata, requestId);
+        _delegate();
+        AgentStealthSettlement.SweepAuthorization memory a = _auth(address(0), amount, fee, maxFee, 0);
+        bytes memory sig = _sign(stealthPk, a);
+        vm.prank(sponsor);
+        if (fee > maxFee) {
+            vm.expectRevert(AgentStealthSettlement.FeeAboveCap.selector);
+            AgentStealthSettlement(payable(stealth)).sweep7702(a, sig);
+            assertEq(stealth.balance, amount);
+        } else {
+            AgentStealthSettlement(payable(stealth)).sweep7702(a, sig);
+            assertEq(treasury.balance, uint256(amount) - fee);
+            assertEq(sponsor.balance, fee);
+            assertEq(stealth.balance, 0);
+            assertEq(stranger.balance, 0);
         }
     }
 
