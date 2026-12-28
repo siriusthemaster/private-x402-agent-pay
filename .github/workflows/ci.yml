@@ -1,0 +1,36 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  sdk:
+    name: TypeScript SDK typecheck, tests and demo
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run demo
+
+  contracts:
+    name: Foundry contract tests and commit-SHA-seeded fuzz
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: foundry-rs/foundry-toolchain@v1
+      - name: Install forge-std 1.17.0
+        run: forge install foundry-rs/forge-std@v1.17.0 --no-git
+      - run: forge build
+      - name: Commit-SHA-seeded Foundry tests
+        run: |
+          SEED="0x$(echo "$GITHUB_SHA" | cut -c1-16)"
+          echo "Using commit-SHA fuzz seed: $SEED"
+          forge test --fuzz-seed "$SEED" -vv
